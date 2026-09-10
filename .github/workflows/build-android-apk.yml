@@ -1,0 +1,106 @@
+name: Build signed Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build signed God's Eye View APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: '1'
+      VITE_OPENAI_API_KEY: ${{ secrets.VITE_OPENAI_API_KEY }}
+      VITE_AISSTREAM_API_KEY: ${{ secrets.VITE_AISSTREAM_API_KEY }}
+      VITE_FIRMS_MAP_KEY: ${{ secrets.VITE_FIRMS_MAP_KEY }}
+
+    steps:
+      - name: Check out GitHub repository
+        uses: actions/checkout@v4
+
+      - name: Extract project
+        run: unzip -q gods-eye-view-project.zip -d project && cp -a project/. .
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Android release
+        working-directory: Android
+        run: gradle --no-daemon assembleRelease
+
+      - name: Sign APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p signed
+
+          UNSIGNED="$(find Android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*release*.apk' | head -n 1)"
+          test -n "$UNSIGNED"
+
+          KEYSTORE="$RUNNER_TEMP/godseye-ci.jks"
+          PASSWORD="$(openssl rand -hex 24)"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storepass "$PASSWORD" \
+            -keypass "$PASSWORD" \
+            -alias godseye-ci \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Gods Eye View, OU=CI, O=Gods Eye View, C=IN"
+
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ALIGNED="$RUNNER_TEMP/app-release-aligned.apk"
+          SIGNED="$GITHUB_WORKSPACE/app-release.apk"
+
+          "$ZIPALIGN" -f -p 4 "$UNSIGNED" "$ALIGNED"
+
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE" \
+            --ks-pass "pass:$PASSWORD" \
+            --key-pass "pass:$PASSWORD" \
+            --out "$SIGNED" \
+            "$ALIGNED"
+
+          "$APKSIGNER" verify --verbose "$SIGNED"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gods-eye-view-signed-apk
+          path: app-release.apk
+          if-no-files-found: error
+          retention-days: 14
