@@ -210,6 +210,8 @@ function bind(){
 }
 async function boot(){
  await RAPIER.init();rapierWorld=new RAPIER.World({x:0,y:-9.81,z:0});rapierWorld.timestep=1/120;
+ const floorBody=rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-.22,0));
+ rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(900,.2,900).setFriction(1.15),floorBody);
  buildTrack();buildChoices();bind();applySettings();
  document.querySelector('.boot')?.classList.add('done');
  render();
