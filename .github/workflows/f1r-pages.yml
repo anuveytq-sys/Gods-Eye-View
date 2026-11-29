@@ -15,7 +15,7 @@ permissions:
 # A single shared group queues deployments across branches. Never cancel an
 # already-running build/deployment when a newer commit is pushed.
 concurrency:
-  group: f1r-pages-deployment-${{ github.run_id }}
+  group: f1r-pages-deployment
   cancel-in-progress: false
 
 jobs:
