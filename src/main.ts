@@ -77,7 +77,7 @@ const fill=new THREE.DirectionalLight(0x5b8cff,1.1); fill.position.set(35,22,-40
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(1800,1800),new THREE.MeshStandardMaterial({color:0x10151b,roughness:.96})); ground.rotation.x=-Math.PI/2; ground.position.y=-.08; ground.receiveShadow=true; scene.add(ground);
 
 let mode:Mode='solo', carId:CarId='mercedes', trackId:TrackId='neon', racing=false, paused=false, elapsed=0, lap=1, lastProgress=0, lapStart=0, bestLap=Infinity, currentSpeed=0, gear=1;
-let rapierWorld:RAPIER.World, playerBody:RAPIER.RigidBody, playerCollider:RAPIER.Collider;
+let rapierWorld:RAPIER.World, playerBody:RAPIER.RigidBody, playerCollider:RAPIER.Collider;\nlet physicsAccumulator=0;
 let playerMesh:THREE.Group, aiMesh:THREE.Group|null=null, aiBody:RAPIER.RigidBody|null=null;
 let roadCurve:THREE.CatmullRomCurve3, roadSamples:THREE.Vector3[]=[], roadWidth=15;
 const clock=new THREE.Clock();
@@ -168,7 +168,7 @@ function update(dt:number){
   const brake=keys.has('s')||keys.has('arrowdown')||touch.brake?1:0;
   vehicleForces(playerBody,throttle,brake,clamp(steer,-1,1),keys.has(' '));
   if(mode==='duo')updateAI(dt);
-  rapierWorld.timestep=1/120;const steps=Math.min(8,Math.ceil(dt*120));for(let i=0;i<steps;i++)rapierWorld.step();
+  physicsAccumulator+=dt;rapierWorld.timestep=1/120;while(physicsAccumulator>=1/120){rapierWorld.step();physicsAccumulator-=1/120;}
   const p=playerBody.translation(),q=playerBody.rotation();playerMesh.position.set(p.x,p.y,p.z);playerMesh.quaternion.set(q.x,q.y,q.z,q.w);
   if(aiBody&&aiMesh){const a=aiBody.translation(),aq=aiBody.rotation();aiMesh.position.set(a.x,a.y,a.z);aiMesh.quaternion.set(aq.x,aq.y,aq.z,aq.w);}
   const vel=playerBody.linvel();currentSpeed=Math.sqrt(vel.x*vel.x+vel.z*vel.z)*3.6;
