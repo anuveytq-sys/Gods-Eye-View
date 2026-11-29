@@ -5,7 +5,8 @@ F1R is a browser-first 3D racing simulator foundation built with **Three.js**, *
 ## Current foundation
 
 - Three-dimensional procedural circuit environment and vehicle prototypes.
-- Rapier rigid-body chassis simulation with force-based steering, acceleration, braking, drag and lateral grip.
+- Rapier rigid-body chassis simulation with four-corner tire forces, a combined longitudinal/lateral grip limit, force-at-wheel contact points, spring-damper suspension response, steering, braking and aerodynamic drag.
+- Physical road-surface triangle mesh and collision-enabled trackside barriers, rebuilt and cleaned up when switching circuits.
 - Solo time-trial and early Duo-vs-AI session scaffolding.
 - Three selectable procedural circuits and four selectable vehicle configurations.
 - Live HUD, lap/session timer, pause/restart, local records and settings.
@@ -44,6 +45,6 @@ The workflow at `.github/workflows/f1r-pages.yml` builds the Vite app and publis
 
 ## Important development status
 
-This is the initial playable browser foundation, not a finished photorealistic commercial simulator. The vehicle meshes and tracks are procedural placeholders. The physics foundation needs subsequent work on per-wheel suspension and tire forces, measured vehicle data, track collision meshes, AI racing-line behavior, audio, licensed vehicle assets, environment art, weather, damage, replay, and extensive browser/device testing.
+This is an evolving browser racing simulator, not a finished photorealistic commercial simulator. The vehicle meshes and tracks are procedural placeholders. The current four-wheel model is a force-based approximation, not a manufacturer-calibrated tire model; spring response and grip still need validation against real vehicle data. Advanced AI racing lines, audio, licensed vehicle assets, detailed environment art, weather, damage, replay, and extensive browser/device testing remain future milestones.
 
 Brand names are used as vehicle-selection labels only. Production vehicle models, logos, liveries, and manufacturer-specific specifications should use appropriately licensed assets and data.
