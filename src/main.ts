@@ -77,7 +77,8 @@ const fill=new THREE.DirectionalLight(0x5b8cff,1.1); fill.position.set(35,22,-40
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(1800,1800),new THREE.MeshStandardMaterial({color:0x10151b,roughness:.96})); ground.rotation.x=-Math.PI/2; ground.position.y=-.08; ground.receiveShadow=true; scene.add(ground);
 
 let mode:Mode='solo', carId:CarId='mercedes', trackId:TrackId='neon', racing=false, paused=false, elapsed=0, lap=1, lastProgress=0, lapStart=0, bestLap=Infinity, currentSpeed=0, gear=1;
-let rapierWorld:RAPIER.World, playerBody:RAPIER.RigidBody, playerCollider:RAPIER.Collider;\nlet physicsAccumulator=0;
+let rapierWorld:RAPIER.World, playerBody:RAPIER.RigidBody, playerCollider:RAPIER.Collider;
+let physicsAccumulator=0;
 let playerMesh:THREE.Group, aiMesh:THREE.Group|null=null, aiBody:RAPIER.RigidBody|null=null;
 let roadCurve:THREE.CatmullRomCurve3, roadSamples:THREE.Vector3[]=[], roadWidth=15;
 const clock=new THREE.Clock();

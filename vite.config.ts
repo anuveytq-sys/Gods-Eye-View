@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 const runtime = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-const repositoryName = runtime?.GITHUB_REPOSITORY?.split('/')[1] ?? 'Gods-Eye-View';
+const repositoryName = runtime?.GITHUB_REPOSITORY?.split('/')[1] ?? 'F1R';
 
 export default defineConfig({
   base: runtime?.GITHUB_ACTIONS ? `/${repositoryName}/` : '/',
