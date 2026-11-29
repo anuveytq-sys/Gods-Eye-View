@@ -127,16 +127,16 @@ function buildTrack(){
 function nearestProgress(position:THREE.Vector3){let best=Infinity,index=0;for(let i=0;i<roadSamples.length;i+=3){const d=position.distanceToSquared(roadSamples[i]);if(d<best){best=d;index=i;}}return index/roadSamples.length;}
 function createWorld(){
  const start=roadCurve.getPointAt(.015);const tangent=roadCurve.getTangentAt(.015);const angle=Math.atan2(tangent.x,tangent.z);
- const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(start.x,.95,start.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4);
+ const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(start.x,.05,start.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4);
  playerBody=rapierWorld.createRigidBody(desc);
- playerCollider=rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setMass(1150).setFriction(.9),playerBody);
+ playerCollider=rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setTranslation(0,.48,0).setMass(1150).setFriction(.9),playerBody);
  playerMesh=makeCar(carColors[carId]);scene.add(playerMesh);
 }
 function destroyWorld(){if(playerBody)rapierWorld.removeRigidBody(playerBody);if(aiBody){rapierWorld.removeRigidBody(aiBody);aiBody=null;}if(playerMesh)scene.remove(playerMesh);if(aiMesh){scene.remove(aiMesh);aiMesh=null;}}
 function createAI(){
  const p=roadCurve.getPointAt(.975),t=roadCurve.getTangentAt(.975),angle=Math.atan2(t.x,t.z);
- aiBody=rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x,.95,p.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4));
- rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setMass(1150).setFriction(.9),aiBody);
+ aiBody=rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x,.05,p.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4));
+ rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setTranslation(0,.48,0).setMass(1150).setFriction(.9),aiBody);
  aiMesh=makeCar(0xf04a4a);scene.add(aiMesh);
 }
 function vehicleForces(body:RAPIER.RigidBody,throttle:number,brake:number,steer:number,handbrake:boolean){
