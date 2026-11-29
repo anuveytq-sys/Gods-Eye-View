@@ -78,6 +78,7 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(1800,1800),new THREE.MeshSta
 
 let mode:Mode='solo', carId:CarId='mercedes', trackId:TrackId='neon', racing=false, paused=false, elapsed=0, lap=1, lastProgress=0, lapStart=0, bestLap=Infinity, currentSpeed=0, gear=1;
 let rapierWorld:RAPIER.World, playerBody:RAPIER.RigidBody, playerCollider:RAPIER.Collider;
+let trackCollisionBody:RAPIER.RigidBody|null=null;
 let physicsAccumulator=0;
 let playerMesh:THREE.Group, aiMesh:THREE.Group|null=null, aiBody:RAPIER.RigidBody|null=null;
 let roadCurve:THREE.CatmullRomCurve3, roadSamples:THREE.Vector3[]=[], roadWidth=15;
@@ -106,7 +107,7 @@ function trackPath(id:TrackId):THREE.CatmullRomCurve3{
  [new THREE.Vector3(-80,0,-22),new THREE.Vector3(-35,0,-58),new THREE.Vector3(25,0,-56),new THREE.Vector3(78,0,-22),new THREE.Vector3(66,0,38),new THREE.Vector3(12,0,57),new THREE.Vector3(-48,0,43),new THREE.Vector3(-82,0,10)];
  return new THREE.CatmullRomCurve3(pts,true,'catmullrom',.22);
 }
-function clearTrack(){const old=scene.getObjectByName('track-root');if(old)scene.remove(old);}
+function clearTrack(){const old=scene.getObjectByName('track-root');if(old)scene.remove(old);if(trackCollisionBody){rapierWorld.removeRigidBody(trackCollisionBody);trackCollisionBody=null;}}
 function buildTrack(){
  clearTrack(); roadCurve=trackPath(trackId); const root=new THREE.Group();root.name='track-root'; roadSamples=roadCurve.getSpacedPoints(900);
  const verts:number[]=[],uv:number[]=[],indices:number[]=[];
@@ -114,10 +115,12 @@ function buildTrack(){
  for(let i=0;i<roadSamples.length-1;i++){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
  const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x242a31,roughness:.86,metalness:.05,side:THREE.DoubleSide}));road.receiveShadow=true;root.add(road);
+ trackCollisionBody=rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+ rapierWorld.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(verts),new Uint32Array(indices)).setFriction(1.18).setRestitution(.02),trackCollisionBody);
  const edgeMat=new THREE.MeshStandardMaterial({color:0xd7e3e8,roughness:.7});
  for(const side of [-1,1]){const points=roadSamples.map((p,i)=>{const t=roadCurve.getTangentAt(i/(roadSamples.length-1));return p.clone().add(new THREE.Vector3(-t.z,0,t.x).multiplyScalar(side*(roadWidth/2+.5))).setY(.16);});const line=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),900,.16,6,false),edgeMat);root.add(line);}
  const barrierMat=new THREE.MeshStandardMaterial({color:0x555d67,metalness:.65,roughness:.45});
- for(let i=0;i<roadSamples.length;i+=9){const p=roadSamples[i],t=roadCurve.getTangentAt(i/(roadSamples.length-1)),side=new THREE.Vector3(-t.z,0,t.x);for(const s of [-1,1]){const b=new THREE.Mesh(new THREE.BoxGeometry(.35,1.05,1.1),barrierMat);b.position.copy(p).addScaledVector(side,s*(roadWidth/2+1.5));b.position.y=.55;b.castShadow=true;root.add(b);}}
+ for(let i=0;i<roadSamples.length;i+=9){const p=roadSamples[i],t=roadCurve.getTangentAt(i/(roadSamples.length-1)),side=new THREE.Vector3(-t.z,0,t.x),yaw=Math.atan2(t.x,t.z);for(const s of [-1,1]){const x=p.x+side.x*s*(roadWidth/2+1.5),z=p.z+side.z*s*(roadWidth/2+1.5);const b=new THREE.Mesh(new THREE.BoxGeometry(.35,1.05,1.1),barrierMat);b.position.set(x,.55,z);b.rotation.y=yaw;b.castShadow=true;root.add(b);const rotation={x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)};const barrier=RAPIER.ColliderDesc.cuboid(.175,.525,.55).setTranslation(x,.55,z).setRotation(rotation).setFriction(.85).setRestitution(.08);rapierWorld.createCollider(barrier,trackCollisionBody!);}}
  const stripeMat=new THREE.MeshStandardMaterial({color:0xf2f4f5,emissive:0x303030});
  const start=roadSamples[0];const stripe=new THREE.Mesh(new THREE.BoxGeometry(roadWidth,.035,.65),stripeMat);stripe.position.set(start.x,.055,start.z);stripe.rotation.y=Math.atan2(roadCurve.getTangentAt(0).x,roadCurve.getTangentAt(0).z);root.add(stripe);
  // Procedural skyline / trackside scenery.
@@ -128,31 +131,46 @@ function buildTrack(){
 function nearestProgress(position:THREE.Vector3){let best=Infinity,index=0;for(let i=0;i<roadSamples.length;i+=3){const d=position.distanceToSquared(roadSamples[i]);if(d<best){best=d;index=i;}}return index/roadSamples.length;}
 function createWorld(){
  const start=roadCurve.getPointAt(.015);const tangent=roadCurve.getTangentAt(.015);const angle=Math.atan2(-tangent.x,-tangent.z);
- const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(start.x,.05,start.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4);
+ const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(start.x,.015,start.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4);
  playerBody=rapierWorld.createRigidBody(desc);
- playerCollider=rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setTranslation(0,.48,0).setMass(1150).setFriction(.9),playerBody);
+ playerCollider=rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setTranslation(0,.42,0).setMass(1150).setFriction(.9),playerBody);
  playerMesh=makeCar(carColors[carId]);scene.add(playerMesh);
 }
 function destroyWorld(){if(playerBody)rapierWorld.removeRigidBody(playerBody);if(aiBody){rapierWorld.removeRigidBody(aiBody);aiBody=null;}if(playerMesh)scene.remove(playerMesh);if(aiMesh){scene.remove(aiMesh);aiMesh=null;}}
 function createAI(){
  const p=roadCurve.getPointAt(.975),t=roadCurve.getTangentAt(.975),angle=Math.atan2(-t.x,-t.z);
- aiBody=rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x,.05,p.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4));
- rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setTranslation(0,.48,0).setMass(1150).setFriction(.9),aiBody);
+ aiBody=rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x,.015,p.z).setRotation({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)}).setCanSleep(false).setLinearDamping(.08).setAngularDamping(1.4));
+ rapierWorld.createCollider(RAPIER.ColliderDesc.cuboid(1.05,.42,2.25).setTranslation(0,.42,0).setMass(1150).setFriction(.9),aiBody);
  aiMesh=makeCar(0xf04a4a);scene.add(aiMesh);
 }
 function vehicleForces(body:RAPIER.RigidBody,throttle:number,brake:number,steer:number,handbrake:boolean){
- const q=body.rotation(),rot=new THREE.Quaternion(q.x,q.y,q.z,q.w),forward=new THREE.Vector3(0,0,-1).applyQuaternion(rot),right=new THREE.Vector3(1,0,0).applyQuaternion(rot),up=new THREE.Vector3(0,1,0).applyQuaternion(rot);
- const v=body.linvel(),vel=new THREE.Vector3(v.x,v.y,v.z),speed=vel.dot(forward),sideSpeed=vel.dot(right),mass=1150;
- const speedFactor=clamp(Math.abs(speed)/9,0,1);
- const maxGrip=handbrake?.38:1;
+ const q=body.rotation(),rot=new THREE.Quaternion(q.x,q.y,q.z,q.w);
+ const forward=new THREE.Vector3(0,0,-1).applyQuaternion(rot),right=new THREE.Vector3(1,0,0).applyQuaternion(rot),up=new THREE.Vector3(0,1,0).applyQuaternion(rot);
+ const p=body.translation(),center=new THREE.Vector3(p.x,p.y,p.z),v=body.linvel(),vel=new THREE.Vector3(v.x,v.y,v.z),av=body.angvel(),omega=new THREE.Vector3(av.x,av.y,av.z);
+ const mass=1150,normalLoad=mass*9.81/4,grip=handbrake?.62:1.22;
  const drive=(carId==='ferrari'?17500:carId==='x'?19000:carId==='bmw'?12500:14500)*throttle;
- const braking=brake*(speed>=0?1:-1)*18500;
- const longitudinal=forward.clone().multiplyScalar(drive-braking-Math.sign(speed)*speed*speed*.42);
- const lateral=right.clone().multiplyScalar(clamp(-sideSpeed*mass*4.6*settings.sensitivity,-mass*9.81*maxGrip,mass*9.81*maxGrip));
- const downforce= -Math.abs(speed)*Math.abs(speed)*.18;
- const force=longitudinal.add(lateral).addScaledVector(up,downforce);
- body.addForce({x:force.x,y:force.y,z:force.z},true);
- const yaw=clamp(steer,-1,1)*2.25*clamp(1-Math.abs(speed)/105,.28,1);
+ const braking=brake*18500/4;
+ const speed=Math.abs(vel.dot(forward));
+ const wheelPositions=[[-.92,-1.55],[.92,-1.55],[-.92,1.55],[.92,1.55]];
+ for(const [x,z] of wheelPositions){
+  const wheelCenter=center.clone().add(new THREE.Vector3(x,.48,z).applyQuaternion(rot));
+  const contact=wheelCenter.clone().add(new THREE.Vector3(0,-.48,0));
+  const pointVelocity=vel.clone().add(omega.clone().cross(contact.clone().sub(center)));
+  const longitudinalSpeed=pointVelocity.dot(forward),lateralSpeed=pointVelocity.dot(right);
+  const driven=z>0;
+  const engineForce=driven?drive/2:0;
+  let longitudinalForce=engineForce-Math.sign(longitudinalSpeed)*braking-Math.sign(longitudinalSpeed)*longitudinalSpeed*longitudinalSpeed*.105;
+  let lateralForce=clamp(-lateralSpeed*mass*1.8/4,-normalLoad*grip,normalLoad*grip);
+  const frictionLimit=normalLoad*grip,combined=Math.hypot(longitudinalForce,lateralForce);
+  if(combined>frictionLimit){const scale=frictionLimit/combined;longitudinalForce*=scale;lateralForce*=scale;}
+  const compression=.015-(wheelCenter.y-.48);
+  const suspensionForce=clamp(compression*32000-pointVelocity.y*2600,0,16000);
+  const force=forward.clone().multiplyScalar(longitudinalForce).addScaledVector(right,lateralForce).addScaledVector(up,suspensionForce);
+  body.addForceAtPoint({x:force.x,y:force.y,z:force.z},{x:contact.x,y:contact.y,z:contact.z},true);
+ }
+ body.addForce({x:0,y:-speed*speed*.18,z:0},true);
+ const speedFactor=clamp(speed/9,0,1);
+ const yaw=clamp(steer,-1,1)*2.25*clamp(1-speed/105,.28,1);
  body.addTorque({x:0,y:yaw*mass*speedFactor,z:0},true);
 }
 function resetRace(){
